@@ -321,18 +321,45 @@ export function buildAsciiGrid(rgbaData, cols, rows, options = {}) {
 
   const regions = analyzePortraitRegions(finalLum, edgeGrid, cols, rows);
 
-  // Pass 3: character assignment & deterministic per-cell shimmer/reveal seeds
+  // Pass 3: dynamic spatial clusters, local density, facial salience & Pixel-to-ASCII Assembly paths
   const chars = new Array(total);
   const revealOrder = new Float32Array(total);
   const shimmerSeed = new Float32Array(total);
+  const assemblyStart = new Float32Array(total);
+  const assemblySpan = new Float32Array(total);
+  const assemblyOriginDx = new Float32Array(total);
+  const assemblyOriginDy = new Float32Array(total);
+  const assemblyCurveAmp = new Float32Array(total);
+  const assemblyMode = new Uint8Array(total);
+  const assemblyEmphasis = new Float32Array(total);
+  const assemblyDistNorm = new Float32Array(total);
   const lines = new Array(rows);
 
   const cx = regions.centerX;
   const cy = regions.faceCenterY;
   const maxDist = Math.max(1, Math.hypot(cols * 0.6, rows * 0.6));
+  const regionMask = regions.regionMask;
+
+  // Generate 16 golden-angle spatial cluster seeds normalized to [0, 1] x [0, 1]
+  const clusterCount = 16;
+  const clusterX = new Float32Array(clusterCount);
+  const clusterY = new Float32Array(clusterCount);
+  const clusterOrder = new Float32Array(clusterCount);
+  for (let k = 0; k < clusterCount; k++) {
+    const r = 0.14 + 0.36 * Math.sqrt((k + 0.5) / clusterCount);
+    const theta = k * 2.39996323; // Golden angle
+    clusterX[k] = clamp(cx / Math.max(1, cols) + Math.cos(theta) * r, 0.06, 0.94);
+    clusterY[k] = clamp(cy / Math.max(1, rows) + Math.sin(theta) * r, 0.06, 0.94);
+    // Interleaved non-linear cluster activation order
+    clusterOrder[k] = ((k * 7 + 3) % clusterCount) / (clusterCount - 1);
+  }
 
   for (let y = 0; y < rows; y++) {
     let rowStr = '';
+    const ym1 = Math.max(0, y - 1);
+    const yp1 = Math.min(rows - 1, y + 1);
+    const normY = y / Math.max(1, rows - 1);
+
     for (let x = 0; x < cols; x++) {
       const i = y * cols + x;
       const ch = mapLuminanceToChar(finalLum[i], palette, invert);
@@ -342,12 +369,75 @@ export function buildAsciiGrid(rgbaData, cols, rows, options = {}) {
       // Deterministic pseudo-random seed in [0, 1)
       const hash = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
       const rand = hash - Math.floor(hash);
+      const hash2 = Math.sin(x * 39.346 + y * 11.135) * 24634.6345;
+      const rand2 = hash2 - Math.floor(hash2);
       shimmerSeed[i] = rand;
 
-      // Controlled cinematic reveal: center facial features & vertical scan + organic jitter
-      const distNorm = Math.hypot(x - cx, y - cy) / maxDist;
-      const verticalNorm = y / Math.max(1, rows - 1);
-      revealOrder[i] = clamp(verticalNorm * 0.42 + distNorm * 0.36 + rand * 0.22, 0, 1);
+      const normX = x / Math.max(1, cols - 1);
+      const distNorm = clamp(Math.hypot(x - cx, y - cy) / maxDist, 0, 1.4);
+      assemblyDistNorm[i] = distNorm;
+
+      // Local character density (neighbor luminance + edge concentration)
+      const xm1 = Math.max(0, x - 1);
+      const xp1 = Math.min(cols - 1, x + 1);
+      const localLum =
+        (finalLum[ym1 * cols + x] +
+          finalLum[yp1 * cols + x] +
+          finalLum[y * cols + xm1] +
+          finalLum[y * cols + xp1] +
+          finalLum[i]) *
+        0.2;
+      const localDensity = clamp(localLum * 0.65 + edgeGrid[i] * 0.35, 0, 1);
+
+      // Visual emphasis for eyes, nose, and strong facial contours
+      const reg = regionMask[i];
+      let emphasis = edgeGrid[i] * 0.35;
+      if (reg === 4 || reg === 5) {
+        emphasis = 0.95;
+      } else if (reg === 3) {
+        emphasis = clamp(0.45 + edgeGrid[i] * 0.55, 0, 1);
+      } else if (reg === 2) {
+        emphasis = clamp(0.18 + edgeGrid[i] * 0.45, 0, 1);
+      }
+      assemblyEmphasis[i] = emphasis;
+
+      // Nearest spatial cluster with gentle painterly boundary warp
+      const warpX = normX + Math.sin(normY * 8.5 + rand * 0.4) * 0.045;
+      const warpY = normY + Math.cos(normX * 8.5 + rand2 * 0.4) * 0.045;
+      let nearestK = 0;
+      let bestDistSq = Infinity;
+      for (let k = 0; k < clusterCount; k++) {
+        const dxC = warpX - clusterX[k];
+        const dyC = warpY - clusterY[k];
+        const dSq = dxC * dxC + dyC * dyC;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          nearestK = k;
+        }
+      }
+
+      // Staggered cluster start + local density + subtle scatter; facial landmarks lead gently
+      const clusterPhase = clusterOrder[nearestK];
+      const rawStart =
+        0.02 +
+        clusterPhase * 0.36 +
+        (1 - localDensity) * 0.14 +
+        rand * 0.18 -
+        emphasis * 0.08;
+      const startNorm = clamp(rawStart, 0.01, 0.62);
+      const spanNorm = clamp(0.20 + rand2 * 0.14 + (1 - emphasis) * 0.04, 0.18, 0.89 - startNorm);
+
+      assemblyStart[i] = startNorm;
+      assemblySpan[i] = spanNorm;
+      revealOrder[i] = startNorm;
+
+      // Individual starting offset (short diagonal / curved inward or tangential scatter)
+      const angle = Math.atan2(y - cy, x - cx) + (rand - 0.5) * 2.2;
+      const radiusCells = 3.2 + rand2 * 6.8 + (1 - emphasis) * 2.4;
+      assemblyOriginDx[i] = Math.cos(angle) * radiusCells;
+      assemblyOriginDy[i] = Math.sin(angle) * radiusCells;
+      assemblyCurveAmp[i] = (rand < 0.5 ? -1 : 1) * (1.1 + rand2 * 2.4);
+      assemblyMode[i] = Math.floor(rand * 3) % 3;
     }
     lines[y] = rowStr;
   }
@@ -362,6 +452,16 @@ export function buildAsciiGrid(rgbaData, cols, rows, options = {}) {
     colors,
     revealOrder,
     shimmerSeed,
+    assembly: {
+      start: assemblyStart,
+      span: assemblySpan,
+      originDx: assemblyOriginDx,
+      originDy: assemblyOriginDy,
+      curveAmp: assemblyCurveAmp,
+      mode: assemblyMode,
+      emphasis: assemblyEmphasis,
+      distNorm: assemblyDistNorm,
+    },
     regions,
     text: lines.join('\n'),
   };

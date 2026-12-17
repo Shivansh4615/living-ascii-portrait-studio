@@ -14,7 +14,7 @@ An interactive, real-time web studio that converts human portraits into living, 
     - **Minimal**: `.:-=+*#%@`
     - **Blocks**: `░▒▓█`
 - **Living Animation Engine (Unified `requestAnimationFrame` Loop)**
-  - **Cinematic Reveal**: Controlled dark-to-bright glyph materialization with brief phosphor flash.
+  - **Pixel-to-ASCII Assembly**: Starts on a dark empty canvas and introduces scattered, dim characters across dynamic spatial clusters and local density zones that glide along individual diagonal, curved, and micro-orbital trajectories (~7.2s) before sweeping a subtle finishing glow across the completed portrait.
   - **Breathing Motion**: Subtle sinusoidal chest/pose drift weighted to avoid facial distortion.
   - **Hair Wave Flow**: Localized multi-harmonic wave restricted to the outer hair/head contour.
   - **Eye Blink & Safe Gaze**: Natural periodic blinking and subtle cursor gaze tracking when symmetric eye detection is reliable.

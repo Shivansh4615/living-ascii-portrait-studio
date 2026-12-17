@@ -7,10 +7,13 @@
 
 import { clamp } from './ascii-engine.js';
 import {
+  DEFAULT_ASSEMBLY_DURATION,
+  computeAssemblyState,
   computeBlinkAmount,
   computeBreathingOffset,
   computeCursorDisplacement,
   computeEyeTransform,
+  computeFinishingBloomBoost,
   computeHairOffset,
   computeRevealState,
   computeShimmerFactor,
@@ -51,7 +54,8 @@ export class AnimationEngine {
     this._lastTimestamp = 0;
     this._simTime = 0;
     this._revealProgress = 0;
-    this._revealDuration = 2.4;
+    this._revealDuration = DEFAULT_ASSEMBLY_DURATION;
+    this._assemblyScratch = { alpha: 0, flash: 0, dx: 0, dy: 0 };
     this._currentZoom = 1.0;
 
     // FPS & status reporting
@@ -260,21 +264,22 @@ export class AnimationEngine {
       animated: true,
     });
 
-    // Fast 1/4-res phosphor bloom pass
+    // Fast 1/4-res phosphor bloom pass (enhanced briefly by finishing glow pulse)
     const glowAmount = clamp(this.settings.glowIntensity / 100, 0, 1);
-    if (glowAmount > 0.02 && this._bloomCanvas.width > 0 && this._bloomCanvas.height > 0) {
+    const finishingBloom = computeFinishingBloomBoost(this._revealProgress);
+    if ((glowAmount > 0.02 || finishingBloom > 0.01) && this._bloomCanvas.width > 0 && this._bloomCanvas.height > 0) {
       const bCtx = this._bloomCtx;
       const bw = this._bloomCanvas.width;
       const bh = this._bloomCanvas.height;
       bCtx.clearRect(0, 0, bw, bh);
       bCtx.save();
-      bCtx.filter = `blur(${(2 + glowAmount * 5).toFixed(1)}px)`;
+      bCtx.filter = `blur(${(2 + glowAmount * 5 + finishingBloom * 4).toFixed(1)}px)`;
       bCtx.drawImage(this.canvas, 0, 0, bw, bh);
       bCtx.restore();
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.22 + glowAmount * 0.48;
+      ctx.globalAlpha = clamp(0.22 + glowAmount * 0.48 + finishingBloom, 0, 0.92);
       ctx.drawImage(this._bloomCanvas, 0, 0, this._viewW, this._viewH);
       ctx.restore();
     }
@@ -355,6 +360,9 @@ export class AnimationEngine {
     const tintRgb = hexToRgb(this.settings.tintColor);
     const blinkAmount = animated && this.settings.eyes ? computeBlinkAmount(this._simTime) : 0;
     const regionMask = regions.regionMask;
+    const assembly = grid.assembly;
+    const scratch = this._assemblyScratch;
+    const settledWeight = animated ? clamp(this._revealProgress * 1.18, 0, 1) : 1;
 
     for (let y = 0; y < rows; y++) {
       const normY = y / Math.max(1, rows - 1);
@@ -366,30 +374,54 @@ export class AnimationEngine {
         if (ch === ' ') continue;
 
         const lum = luminance[i];
-        const reveal = animated
-          ? computeRevealState(revealOrder[i], this._revealProgress)
-          : { alpha: 1, flash: 0 };
-        if (reveal.alpha <= 0.01) continue;
-
-        const basePx = baseOriginX + (x + 0.5) * cellW;
+        let assemblyAlpha = 1;
+        let assemblyFlash = 0;
         let dx = 0;
         let dy = 0;
+
+        if (animated) {
+          if (assembly) {
+            computeAssemblyState(
+              assembly.start[i],
+              assembly.span[i],
+              assembly.originDx[i],
+              assembly.originDy[i],
+              assembly.curveAmp[i],
+              assembly.mode[i],
+              assembly.emphasis[i],
+              assembly.distNorm[i],
+              this._revealProgress,
+              scratch
+            );
+            assemblyAlpha = scratch.alpha;
+            assemblyFlash = scratch.flash;
+            dx = scratch.dx * cellW;
+            dy = scratch.dy * cellH;
+          } else {
+            const reveal = computeRevealState(revealOrder[i], this._revealProgress);
+            assemblyAlpha = reveal.alpha;
+            assemblyFlash = reveal.flash;
+          }
+          if (assemblyAlpha <= 0.01) continue;
+        }
+
+        const basePx = baseOriginX + (x + 0.5) * cellW;
         let alphaScale = 1;
-        let lumBoost = reveal.flash;
+        let lumBoost = assemblyFlash;
 
         if (animated) {
           const regionCode = regionMask[i];
 
           if (this.settings.breathing) {
             const b = computeBreathingOffset(this._simTime, regionCode, normY, cellH);
-            dx += b.dx;
-            dy += b.dy;
+            dx += b.dx * settledWeight;
+            dy += b.dy * settledWeight;
           }
 
           if (this.settings.hair) {
             const h = computeHairOffset(this._simTime, x, y, regionCode, cellW);
-            dx += h.dx;
-            dy += h.dy;
+            dx += h.dx * settledWeight;
+            dy += h.dy * settledWeight;
           }
 
           if (this.settings.eyes) {
@@ -402,10 +434,12 @@ export class AnimationEngine {
               pointerNorm,
               cellW
             );
-            dx += eye.dx;
-            dy += eye.dy;
+            dx += eye.dx * settledWeight;
+            dy += eye.dy * settledWeight;
             alphaScale *= eye.alphaScale;
-            if (eye.overrideChar) ch = eye.overrideChar;
+            if (eye.overrideChar && this._revealProgress >= 0.85) {
+              ch = eye.overrideChar;
+            }
           }
 
           if (this.settings.cursor) {
@@ -429,7 +463,7 @@ export class AnimationEngine {
           clamp(lumBoost, 0, 1)
         );
 
-        const finalAlpha = clamp(reveal.alpha * alphaScale * (0.38 + lum * 0.62 + lumBoost * 0.3), 0, 1);
+        const finalAlpha = clamp(assemblyAlpha * alphaScale * (0.38 + lum * 0.62 + lumBoost * 0.3), 0, 1);
         ctx.fillStyle = `rgba(${rgb.r},${rgb.g},${rgb.b},${finalAlpha.toFixed(3)})`;
         ctx.fillText(ch, basePx + dx, basePy + dy);
       }
@@ -447,7 +481,7 @@ export class AnimationEngine {
       animLabel = 'Idle (Tab Inactive)';
     } else if (this._playing) {
       if (this._revealProgress < 0.995) {
-        animLabel = `Revealing ${Math.round(this._revealProgress * 100)}%`;
+        animLabel = `Assembling ${Math.round(this._revealProgress * 100)}%`;
       } else {
         animLabel = `Playing · ${this._currentFps} fps`;
       }

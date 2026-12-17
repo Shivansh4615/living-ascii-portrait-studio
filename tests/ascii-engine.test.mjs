@@ -102,6 +102,26 @@ test('buildAsciiGrid generates accurate grid, text, and reliable eye region dete
   // Blocks palette produces block glyphs
   const blocksGrid = buildAsciiGrid(rgba, cols, rows, { palette: 'blocks' });
   assert.ok(blocksGrid.text.includes('█'));
+
+  // Pixel-to-ASCII Assembly metadata checks
+  const asm = grid.assembly;
+  assert.ok(asm);
+  assert.equal(asm.start.length, cols * rows);
+  assert.equal(asm.span.length, cols * rows);
+  const modesSeen = new Set();
+  for (let i = 0; i < cols * rows; i++) {
+    assert.ok(asm.start[i] >= 0 && asm.start[i] <= 0.65);
+    assert.ok(asm.start[i] + asm.span[i] <= 0.901);
+    assert.ok(Math.hypot(asm.originDx[i], asm.originDy[i]) >= 3.0);
+    modesSeen.add(asm.mode[i]);
+  }
+  assert.equal(modesSeen.size, 3);
+
+  // Eye cells receive higher visual emphasis than background corner
+  const eyeX = Math.round(grid.regions.eyeDetection.left.x);
+  const eyeY = Math.round(grid.regions.eyeDetection.left.y);
+  const eyeIdx = eyeY * cols + eyeX;
+  assert.ok(asm.emphasis[eyeIdx] > asm.emphasis[0]);
 });
 
 test('buildAsciiGrid throws cleanly on invalid pixel buffer', () => {

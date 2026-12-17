@@ -1,15 +1,61 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_ASSEMBLY_DURATION,
+  computeAssemblyState,
   computeBlinkAmount,
   computeBreathingOffset,
   computeCursorDisplacement,
   computeEyeTransform,
+  computeFinishingBloomBoost,
   computeHairOffset,
   computeRevealState,
   computeShimmerFactor,
   resolveCellColor,
 } from '../js/effects.js';
+
+test('DEFAULT_ASSEMBLY_DURATION falls within 6-8 second target', () => {
+  assert.ok(DEFAULT_ASSEMBLY_DURATION >= 6 && DEFAULT_ASSEMBLY_DURATION <= 8);
+});
+
+test('computeAssemblyState executes full Pixel-to-ASCII Assembly lifecycle', () => {
+  const out = { alpha: 0, flash: 0, dx: 0, dy: 0 };
+
+  // 1. Dark empty canvas at start
+  computeAssemblyState(0.15, 0.25, 4, -3, 2, 1, 0.9, 0.2, 0, out);
+  assert.equal(out.alpha, 0);
+  assert.equal(out.dx, 0);
+  assert.equal(out.dy, 0);
+
+  // 2. Dim scattered emergence and curved trajectory mid-flight
+  computeAssemblyState(0.15, 0.25, 4, -3, 2, 1, 0.9, 0.2, 0.17, out);
+  assert.ok(out.alpha > 0.1 && out.alpha < 0.7);
+  assert.ok(Math.hypot(out.dx, out.dy) > 0.5);
+
+  // Also test modes 0 and 2 mid-flight displacement
+  const m0 = computeAssemblyState(0.15, 0.25, 4, -3, 2, 0, 0.5, 0.2, 0.22, { alpha: 0, flash: 0, dx: 0, dy: 0 });
+  const m2 = computeAssemblyState(0.15, 0.25, 4, -3, 2, 2, 0.5, 0.2, 0.22, { alpha: 0, flash: 0, dx: 0, dy: 0 });
+  assert.ok(Math.hypot(m0.dx, m0.dy) > 0.5);
+  assert.ok(Math.hypot(m2.dx, m2.dy) > 0.5);
+
+  // 3. Settled cleanly at exact grid target once start + span completes
+  computeAssemblyState(0.15, 0.25, 4, -3, 2, 1, 0.9, 0.2, 0.45, out);
+  assert.equal(out.alpha, 1);
+  assert.equal(out.dx, 0);
+  assert.equal(out.dy, 0);
+
+  // 4. Radial finishing glow sweeps across portrait in 0.90..1.0
+  computeAssemblyState(0.15, 0.25, 4, -3, 2, 1, 0.9, 0.55, 0.95, out);
+  assert.equal(out.dx, 0);
+  assert.equal(out.dy, 0);
+  assert.ok(out.flash > 0);
+  assert.ok(computeFinishingBloomBoost(0.95) > 0);
+
+  // 5. Complete settled state at 1.0
+  computeAssemblyState(0.15, 0.25, 4, -3, 2, 1, 0.9, 0.55, 1.0, out);
+  assert.deepEqual(out, { alpha: 1, flash: 0, dx: 0, dy: 0 });
+  assert.equal(computeFinishingBloomBoost(1.0), 0);
+});
 
 test('computeRevealState transitions smoothly from hidden to fully visible', () => {
   assert.deepEqual(computeRevealState(0.5, 0), { alpha: 0, flash: 0 });

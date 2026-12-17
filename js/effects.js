@@ -55,8 +55,10 @@ export function resolveCellColor(colorMode, customTintRgb, srcColors, cellIdx, l
   return { r, g, b };
 }
 
+export const DEFAULT_ASSEMBLY_DURATION = 7.2; // Seconds (target 6-8s window)
+
 /**
- * Compute alpha [0, 1] and materialization glint [0, 1] for cinematic reveal.
+ * Compute alpha [0, 1] and materialization glint [0, 1] for scalar reveal progress.
  */
 export function computeRevealState(revealOrderVal, revealProgress) {
   if (revealProgress >= 1) {
@@ -75,9 +77,122 @@ export function computeRevealState(revealOrderVal, revealProgress) {
   }
 
   const alpha = clamp(delta / windowWidth, 0, 1);
-  // Smooth bell flash right as the glyph locks in
   const flash = alpha < 1 ? Math.sin(alpha * Math.PI) * 0.85 : 0;
   return { alpha, flash };
+}
+
+/**
+ * Pixel-to-ASCII Assembly trajectory & finishing-glow calculator.
+ * Mutates and returns `out` to avoid per-cell allocations inside rAF loops.
+ *
+ * @param {number} start - cell appearance time in [0, 1]
+ * @param {number} span - cell travel duration in [0, 1]
+ * @param {number} originDx - starting horizontal offset in cell units
+ * @param {number} originDy - starting vertical offset in cell units
+ * @param {number} curveAmp - perpendicular curved arc amplitude in cell units
+ * @param {number} mode - 0 diagonal glide, 1 curved arc, 2 micro-orbital settle
+ * @param {number} emphasis - facial detail emphasis in [0, 1]
+ * @param {number} distNorm - normalized radial distance from face center
+ * @param {number} progress - global assembly timeline progress in [0, 1]
+ * @param {{ alpha: number, flash: number, dx: number, dy: number }} out
+ */
+export function computeAssemblyState(
+  start,
+  span,
+  originDx,
+  originDy,
+  curveAmp,
+  mode,
+  emphasis,
+  distNorm,
+  progress,
+  out = { alpha: 0, flash: 0, dx: 0, dy: 0 }
+) {
+  if (progress >= 1) {
+    out.alpha = 1;
+    out.flash = 0;
+    out.dx = 0;
+    out.dy = 0;
+    return out;
+  }
+
+  if (progress <= start) {
+    out.alpha = 0;
+    out.flash = 0;
+    out.dx = 0;
+    out.dy = 0;
+    return out;
+  }
+
+  const end = start + span;
+  if (progress < end) {
+    const u = clamp((progress - start) / Math.max(0.001, span), 0, 1);
+    const smooth = u * u * (3 - 2 * u);
+    const cubicOut = 1 - (1 - u) ** 3;
+    const posEase = 0.35 * smooth + 0.65 * cubicOut;
+    const rem = 1 - posEase;
+
+    // Dim scattered arrival -> full clarity as character locks into target cell
+    const dimFloor = 0.14 + emphasis * 0.14;
+    out.alpha = clamp(dimFloor + (1 - dimFloor) * smooth, 0, 1);
+    out.flash = Math.sin(u * Math.PI) * (0.22 + emphasis * 0.38);
+
+    let dx = originDx * rem;
+    let dy = originDy * rem;
+
+    const len = Math.hypot(originDx, originDy) || 1;
+    const px = -originDy / len;
+    const py = originDx / len;
+
+    if (mode === 1) {
+      // Gentle curved trajectory bowing laterally before converging cleanly at u = 1
+      const arc = curveAmp * Math.sin(u * Math.PI) * (1 - u * 0.35);
+      dx += px * arc;
+      dy += py * arc;
+    } else if (mode === 2) {
+      // Subtle positional micro-orbital adjustment settling into the grid cell
+      const curl = curveAmp * 0.45 * Math.sin(u * Math.PI * 2.5) * (rem * rem);
+      dx += px * curl;
+      dy += py * curl;
+    } else {
+      // Short diagonal glide with gentle ease-in-out snap
+      const diagPush = 0.12 * Math.sin(u * Math.PI) * rem;
+      dx += originDx * diagPush;
+      dy += originDy * diagPush;
+    }
+
+    out.dx = dx;
+    out.dy = dy;
+    return out;
+  }
+
+  // Settled in exact target cell (dx = 0, dy = 0)
+  out.dx = 0;
+  out.dy = 0;
+  out.alpha = 1;
+
+  // Between 0.90 and 1.0, sweep a subtle radial finishing glow across assembled face
+  if (progress >= 0.9) {
+    const finishU = clamp((progress - 0.9) / 0.1, 0, 1);
+    const waveDist = Math.abs(distNorm - finishU * 1.15);
+    const crest = Math.max(0, 1 - waveDist / 0.34) * Math.sin(finishU * Math.PI);
+    out.flash = crest * (0.42 + emphasis * 0.36);
+  } else {
+    // Gentle lingering emphasis on facial contours right after landing
+    const postAge = clamp((progress - end) / 0.25, 0, 1);
+    out.flash = emphasis * 0.1 * (1 - postAge);
+  }
+
+  return out;
+}
+
+/**
+ * Compute subtle global bloom boost [0, 0.3] during the finishing glow phase (0.90..1.0).
+ */
+export function computeFinishingBloomBoost(progress) {
+  if (progress < 0.9 || progress >= 1) return 0;
+  const u = (progress - 0.9) / 0.1;
+  return Math.sin(u * Math.PI) * 0.28;
 }
 
 /**
