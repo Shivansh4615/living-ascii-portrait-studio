@@ -53,9 +53,12 @@ select {
 
 .app-shell {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: var(--topbar-h) minmax(0, 1fr) var(--statusbar-h);
   height: 100vh;
-  width: 100vw;
+  width: 100%;
+  max-width: 100vw;
+  overflow: hidden;
   background:
     radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.06), transparent 52%),
     radial-gradient(circle at 80% 15%, rgba(167, 139, 250, 0.05), transparent 40%),
@@ -793,8 +796,29 @@ select {
     display: none;
   }
 
+  .brand-title {
+    font-size: 13px;
+  }
+
   .topbar {
-    padding: 0 12px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+
+  .topbar-brand {
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .topbar-actions {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  #btn-reset-top,
+  #btn-export-top {
+    display: none;
   }
 
   .topbar-actions .btn {
@@ -807,8 +831,17 @@ select {
   }
 
   .stage-toolbar {
-    max-width: calc(100% - 20px);
+    left: 10px;
+    right: 10px;
+    transform: none;
+    max-width: none;
+    justify-content: flex-start;
     overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .stage-toolbar::-webkit-scrollbar {
+    display: none;
   }
 
   .stage-btn {
