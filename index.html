@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Living ASCII Portrait Studio</title>
+  <meta name="description" content="Convert human portraits into living, animated, interactive ASCII digital art on HTML5 Canvas." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <!-- TOP BAR -->
+    <header class="topbar" role="banner">
+      <div class="topbar-brand">
+        <button id="btn-toggle-left" class="icon-btn mobile-only" type="button" aria-label="Toggle studio controls panel" aria-expanded="false">
+          <span class="icon-glyph" aria-hidden="true">☰</span>
+        </button>
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-dot"></span>
+        </div>
+        <div class="brand-copy">
+          <h1 class="brand-title">Living ASCII Portrait Studio</h1>
+          <span class="brand-subtitle">Real-time Procedural Glyph Engine</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <input
+          id="file-input"
+          type="file"
+          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+          hidden
+          aria-hidden="true"
+        />
+        <button id="btn-upload-top" class="btn btn-primary" type="button">
+          Upload Portrait
+        </button>
+        <button id="btn-reset-top" class="btn btn-ghost" type="button" title="Reset all settings to defaults">
+          Reset
+        </button>
+        <button id="btn-export-top" class="btn btn-accent" type="button" title="Download rendered portrait as PNG">
+          Export PNG
+        </button>
+        <button id="btn-toggle-right" class="icon-btn mobile-only" type="button" aria-label="Toggle animation and export panel" aria-expanded="false">
+          <span class="icon-glyph" aria-hidden="true">⚙</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="studio-workspace">
+      <!-- LEFT SIDEBAR -->
+      <aside id="left-sidebar" class="sidebar sidebar-left" aria-label="Portrait and Visual Controls">
+        <div class="sidebar-header mobile-only">
+          <span>Portrait &amp; Style</span>
+          <button id="btn-close-left" class="icon-btn" type="button" aria-label="Close left panel">✕</button>
+        </div>
+
+        <section class="panel-section">
+          <h2 class="section-title">Source Portrait</h2>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop portrait image here or click to upload">
+            <div class="dropzone-icon" aria-hidden="true">⌘</div>
+            <p class="dropzone-title">Drop portrait here</p>
+            <p class="dropzone-hint">JPG, PNG or WEBP · Processed locally</p>
+            <button id="btn-upload-sidebar" class="btn btn-secondary btn-sm" type="button">Choose File</button>
+          </div>
+          <div class="button-row">
+            <button id="btn-load-default" class="btn btn-ghost btn-sm" type="button">Default Portrait</button>
+            <button id="btn-reset-image" class="btn btn-ghost btn-sm" type="button">Reset Image</button>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="section-title">ASCII Matrix</h2>
+
+          <div class="control-group">
+            <label class="control-label" for="select-palette">Character Palette</label>
+            <select id="select-palette" class="select-input">
+              <option value="standard">Standard (@#S%?*+;:,. )</option>
+              <option value="dense">Dense ($@B%8&amp;WM#*oahkbdpq)</option>
+              <option value="minimal">Minimal (.:-=+*#%@)</option>
+              <option value="blocks">Blocks (░▒▓█)</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="range-density">Character Density</label>
+              <span id="val-density" class="control-value">140 cols</span>
+            </div>
+            <input id="range-density" class="range-input" type="range" min="48" max="220" step="2" value="140" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="range-brightness">Brightness</label>
+              <span id="val-brightness" class="control-value">0</span>
+            </div>
+            <input id="range-brightness" class="range-input" type="range" min="-80" max="80" step="1" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="range-contrast">Contrast</label>
+              <span id="val-contrast" class="control-value">15</span>
+            </div>
+            <input id="range-contrast" class="range-input" type="range" min="-80" max="100" step="1" value="15" />
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="section-title">Atmosphere &amp; Color</h2>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="range-speed">Animation Speed</label>
+              <span id="val-speed" class="control-value">1.0x</span>
+            </div>
+            <input id="range-speed" class="range-input" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+          </div>
+
+          <div class="control-group">
+            <div class="control-header">
+              <label class="control-label" for="range-glow">Glow Intensity</label>
+              <span id="val-glow" class="control-value">45%</span>
+            </div>
+            <input id="range-glow" class="range-input" type="range" min="0" max="100" step="1" value="45" />
+          </div>
+
+          <div class="control-group">
+            <label class="control-label" for="select-color-mode">Color Profile</label>
+            <select id="select-color-mode" class="select-input">
+              <option value="cyan">Cyber Cyan</option>
+              <option value="ice">Monochrome Ice</option>
+              <option value="violet">Ultraviolet</option>
+              <option value="amber">Amber Phosphor</option>
+              <option value="portrait">Original Portrait Tint</option>
+              <option value="custom">Custom Tint</option>
+            </select>
+          </div>
+
+          <div class="color-row">
+            <label class="color-picker-wrap">
+              <span class="control-label">Glyph Tint</span>
+              <input id="input-tint-color" type="color" value="#7dd3fc" />
+            </label>
+            <label class="color-picker-wrap">
+              <span class="control-label">Canvas BG</span>
+              <input id="input-bg-color" type="color" value="#05070b" />
+            </label>
+          </div>
+        </section>
+      </aside>
+
+      <!-- CENTER STAGE -->
+      <main id="canvas-stage" class="canvas-stage" aria-label="ASCII Portrait Canvas Stage">
+        <div id="alert-region" class="alert-region" role="status" aria-live="polite" hidden>
+          <span id="alert-message"></span>
+          <button id="btn-dismiss-alert" class="alert-close" type="button" aria-label="Dismiss message">✕</button>
+        </div>
+
+        <div id="canvas-container" class="canvas-container">
+          <canvas id="ascii-canvas" aria-label="Animated ASCII portrait output"></canvas>
+
+          <div id="drag-overlay" class="drag-overlay" hidden>
+            <div class="drag-overlay-card">
+              <span class="drag-overlay-title">Release to Render Portrait</span>
+              <span class="drag-overlay-sub">JPG, PNG, or WEBP</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage Floating Controls -->
+        <div class="stage-toolbar" role="toolbar" aria-label="Playback and Viewport Controls">
+          <button id="btn-play-pause" class="stage-btn" type="button" title="Play or pause animation">
+            Pause
+          </button>
+          <button id="btn-replay-reveal" class="stage-btn" type="button" title="Replay cinematic character reveal">
+            Replay Reveal
+          </button>
+          <button id="btn-zoom-toggle" class="stage-btn" type="button" title="Toggle cinematic zoom">
+            Zoom In
+          </button>
+          <button id="btn-reset-animation" class="stage-btn" type="button" title="Reset camera and animation phase">
+            Reset View
+          </button>
+          <button id="btn-fullscreen" class="stage-btn stage-btn-accent" type="button" title="Toggle fullscreen preview">
+            Fullscreen
+          </button>
+        </div>
+      </main>
+
+      <!-- RIGHT PANEL -->
+      <aside id="right-panel" class="sidebar sidebar-right" aria-label="Animation, Effects and Export">
+        <div class="sidebar-header mobile-only">
+          <span>Motion &amp; Export</span>
+          <button id="btn-close-right" class="icon-btn" type="button" aria-label="Close right panel">✕</button>
+        </div>
+
+        <section class="panel-section">
+          <h2 class="section-title">Animation Controls</h2>
+          <div class="button-grid">
+            <button id="btn-panel-play" class="btn btn-secondary btn-sm" type="button">Pause</button>
+            <button id="btn-panel-reveal" class="btn btn-secondary btn-sm" type="button">Reveal</button>
+            <button id="btn-panel-zoom" class="btn btn-secondary btn-sm" type="button">Cinematic Zoom</button>
+            <button id="btn-panel-reset-anim" class="btn btn-ghost btn-sm" type="button">Reset Motion</button>
+          </div>
+
+          <div class="control-group mt-sm">
+            <div class="control-header">
+              <label class="control-label" for="range-zoom">Manual Zoom</label>
+              <span id="val-zoom" class="control-value">1.00x</span>
+            </div>
+            <input id="range-zoom" class="range-input" type="range" min="0.85" max="1.65" step="0.01" value="1.00" />
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="section-title">Living Effects</h2>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span class="toggle-text">
+                <strong>Breathing Motion</strong>
+                <small>Subtle rhythmic chest &amp; pose drift</small>
+              </span>
+              <input id="toggle-breathing" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-item">
+              <span class="toggle-text">
+                <strong>Hair Wave Flow</strong>
+                <small>Localized outer-silhouette undulation</small>
+              </span>
+              <input id="toggle-hair" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-item">
+              <span class="toggle-text">
+                <strong>Eye Blink &amp; Gaze</strong>
+                <small>Natural blink &amp; subtle cursor gaze</small>
+              </span>
+              <input id="toggle-eyes" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-item">
+              <span class="toggle-text">
+                <strong>Character Shimmer</strong>
+                <small>Luminance pulse &amp; phosphor bloom</small>
+              </span>
+              <input id="toggle-shimmer" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-item">
+              <span class="toggle-text">
+                <strong>Cursor Ripple</strong>
+                <small>Interactive displacement &amp; wave field</small>
+              </span>
+              <input id="toggle-cursor" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-item">
+              <span class="toggle-text">
+                <strong>Invert Luminance</strong>
+                <small>Flip dark/light glyph polarity</small>
+              </span>
+              <input id="toggle-invert" type="checkbox" />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <h2 class="section-title">Export Studio</h2>
+
+          <div class="control-group">
+            <label class="control-label" for="select-export-scale">PNG Resolution Scale</label>
+            <select id="select-export-scale" class="select-input">
+              <option value="1">1x (Canvas Native)</option>
+              <option value="2" selected>2x (High Definition)</option>
+              <option value="3">3x (Ultra Print)</option>
+            </select>
+          </div>
+
+          <label class="toggle-item compact">
+            <span class="toggle-text">
+              <strong>Include Dark Backdrop</strong>
+            </span>
+            <input id="toggle-export-bg" type="checkbox" checked />
+          </label>
+
+          <div class="export-actions">
+            <button id="btn-export-png" class="btn btn-accent" type="button">Download PNG</button>
+            <button id="btn-export-txt" class="btn btn-secondary" type="button">Download ASCII (.txt)</button>
+            <button id="btn-copy-txt" class="btn btn-ghost btn-sm" type="button">Copy ASCII Text</button>
+          </div>
+        </section>
+
+        <section class="panel-section panel-footer-actions">
+          <button id="btn-reset-all" class="btn btn-danger-outline btn-sm" type="button">Reset All Settings</button>
+        </section>
+      </aside>
+    </div>
+
+    <!-- BOTTOM STATUS BAR -->
+    <footer class="statusbar" role="contentinfo">
+      <div class="status-item">
+        <span class="status-dot" id="status-dot"></span>
+        <span class="status-label">Render:</span>
+        <strong id="status-rendering">Initializing</strong>
+      </div>
+      <div class="status-item">
+        <span class="status-label">Source:</span>
+        <strong id="status-image-dims">—</strong>
+      </div>
+      <div class="status-item">
+        <span class="status-label">ASCII Grid:</span>
+        <strong id="status-ascii-res">—</strong>
+      </div>
+      <div class="status-item">
+        <span class="status-label">Motion:</span>
+        <strong id="status-animation">Idle</strong>
+      </div>
+    </footer>
+  </div>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
